@@ -9,6 +9,7 @@ const Editor = ({ socketRef, roomId, onCodeChange, onEditorClick, language }) =>
     const lastCursorPositionRef = useRef({}); // Store cursor position data
     const styleElementRef = useRef(null);
     const isRemoteUpdate = useRef(false);
+    const revisionRef = useRef(0);
 
     function handleEditorDidMount(editor, monaco) {
         editorRef.current = editor;
@@ -30,7 +31,7 @@ const Editor = ({ socketRef, roomId, onCodeChange, onEditorClick, language }) =>
              if (isRemoteUpdate.current) return;
              const code = editor.getValue();
              const cursor = editor.getPosition();
-             onCodeChange(code, cursor);
+             onCodeChange(code, cursor, revisionRef.current);
         });
 
         editor.onDidChangeCursorPosition((e) => {
@@ -94,8 +95,17 @@ const Editor = ({ socketRef, roomId, onCodeChange, onEditorClick, language }) =>
     useEffect(() => {
         const socket = socketRef.current;
         if (socket) {
-            socket.on(ACTIONS.CODE_CHANGE, ({ code, cursor: senderCursor, socketId: senderSocketId, username: senderUsername }) => {
+            socket.on('code-ack', ({ revision }) => {
+                if (typeof revision === 'number') {
+                    revisionRef.current = revision;
+                }
+            });
+
+            socket.on(ACTIONS.CODE_CHANGE, ({ code, revision, cursor: senderCursor, socketId: senderSocketId, username: senderUsername }) => {
                 try {
+                    if (typeof revision === 'number') {
+                        revisionRef.current = revision;
+                    }
                     if (!editorRef.current) return;
                     const currentCode = editorRef.current.getValue();
                     

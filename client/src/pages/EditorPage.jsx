@@ -415,12 +415,13 @@ const EditorPage = () => {
           <Editor
             socketRef={socketRef}
             roomId={roomId}
-            onCodeChange={(code, cursor) => {
+            onCodeChange={(code, cursor, baseRevision) => {
               codeRef.current = code;
               socketRef.current.emit(ACTIONS.CODE_CHANGE, {
                 roomId,
                 code,
                 cursor,
+                baseRevision,
               });
             }}
             onEditorClick={handleEditorClick}
