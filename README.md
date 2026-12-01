@@ -5,7 +5,8 @@ A powerful, real-time collaborative code editor that allows multiple users to wr
 ## 🚀 Features
 
 
--   **Real-Time Collaboration**: Code changes are synchronized instantly across all connected clients using Socket.io.
+-   **Real-Time Collaboration**: Code changes are synchronized instantly across all connected clients using Socket.io with **Operational Transformation (OT)** conflict resolution (`server/ot.js`) to handle concurrent edits deterministically.
+-   **JWT Authentication**: Session-based JSON Web Token authentication (`POST /api/auth/token`) secures Socket.IO handshakes and `/api/execute` requests using `JWT_SECRET`.
 -   **Multi-Language Support**: Syntax highlighting and execution support for JavaScript, Python, Java, C++, and more.
 -   **Live Cursor Tracking**: See exactly where other users are typing with color-coded cursors and name labels.
 -   **Instant Room Creation**: Generate a unique room ID to invite others.
@@ -46,7 +47,9 @@ real-time-code-editor/
 │   └── vite.config.js      # Vite configuration
 │
 ├── server/                 # Backend Node.js Application
+│   ├── middleware/         # JWT authentication middleware (auth.js)
 │   ├── models/             # Mongoose models (Room)
+│   ├── ot.js               # Operational Transformation (OT) engine
 │   ├── Actions.js          # Socket event constants
 │   ├── index.js            # Server entry point
 │   └── package.json        # Server dependencies
