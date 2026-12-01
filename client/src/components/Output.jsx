@@ -86,7 +86,17 @@ const executeCode = async (language, sourceCode) => {
         "Content-Type": "application/json", 
     };
 
-    if (PISTON_API_KEY) {
+    const jwtToken = (() => {
+        try {
+            return sessionStorage.getItem("codesync_jwt");
+        } catch {
+            return null;
+        }
+    })();
+
+    if (jwtToken) {
+        headers["Authorization"] = `Bearer ${jwtToken}`;
+    } else if (PISTON_API_KEY) {
         headers["Authorization"] = PISTON_API_KEY;
     }
 

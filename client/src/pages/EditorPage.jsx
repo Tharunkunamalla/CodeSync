@@ -5,7 +5,7 @@ import Client from "../components/Client";
 import Avatar from "react-avatar";
 import Editor from "../components/Editor";
 import Output from "../components/Output";
-import {initSocket} from "../socket";
+import {initSocket, fetchAuthToken} from "../socket";
 import {useLocation, useNavigate, Navigate, useParams} from "react-router-dom";
 
 const EditorPage = () => {
@@ -81,8 +81,19 @@ const EditorPage = () => {
   };
 
   useEffect(() => {
-    const init = () => {
-      socketRef.current = initSocket();
+    let isMounted = true;
+    const init = async () => {
+      let token = null;
+      try {
+        if (location.state?.username) {
+          token = await fetchAuthToken(location.state.username, roomId);
+        }
+      } catch (err) {
+        console.error("Failed to fetch auth token:", err);
+      }
+      if (!isMounted) return;
+
+      socketRef.current = initSocket(token);
       socketRef.current.on("connect_error", (err) => {
         console.log("socket error", err);
         toast.error("Socket connection failed, try again later.");
