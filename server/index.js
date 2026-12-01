@@ -8,6 +8,7 @@ const dotenv = require('dotenv');
 const cors = require('cors');
 const axios = require('axios');
 const Room = require('./models/Room');
+const { signToken, authenticateHttp, authenticateSocket } = require('./middleware/auth');
 
 dotenv.config();
 
@@ -27,6 +28,20 @@ app.use(cors());
 // Health Check / Wake up route
 app.get('/', (req, res) => res.send('Server is up and running!'));
 app.get('/ping', (req, res) => res.send('pong'));
+
+// Issue JWT token for room/user session
+app.post('/api/auth/token', (req, res) => {
+    const { username, roomId } = req.body || {};
+    if (!username || typeof username !== 'string' || !username.trim()) {
+        return res.status(400).json({ message: 'Username is required' });
+    }
+    const cleanUsername = username.trim();
+    const token = signToken({
+        username: cleanUsername,
+        roomId: roomId || null,
+    });
+    return res.json({ token, username: cleanUsername, roomId: roomId || null });
+});
 
 // Database Connection
 mongoose.connect(process.env.MONGO_URI)
@@ -50,6 +65,8 @@ function getAllConnectedClients(roomId) {
         }
     );
 }
+
+io.use(authenticateSocket);
 
 io.on('connection', (socket) => {
     console.log('socket connected', socket.id);
@@ -179,7 +196,7 @@ io.on('connection', (socket) => {
 const PORT = process.env.PORT || 5000;
 
 // Proxy Execution Route (The "Indestructible" Keyless Runner)
-app.post('/api/execute', async (req, res) => {
+app.post('/api/execute', authenticateHttp, async (req, res) => {
     const { language, files } = req.body;
     const code = files[0]?.content || "";
 
