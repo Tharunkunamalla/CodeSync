@@ -9,6 +9,7 @@ const cors = require('cors');
 const axios = require('axios');
 const Room = require('./models/Room');
 const { signToken, authenticateHttp, authenticateSocket } = require('./middleware/auth');
+const { RoomOTManager, diffToOp } = require('./ot');
 
 dotenv.config();
 
@@ -52,6 +53,7 @@ const userSocketMap = {};
 const dbDebounce = {}; // Map to store debounce timers for saving code
 const saveLanguageDebounce = {}; // Debounce for language
 const roomState = {}; // In-memory store for pending changes
+const otManager = new RoomOTManager();
 
 
 function getAllConnectedClients(roomId) {
@@ -82,11 +84,15 @@ io.on('connection', (socket) => {
             try {
                 let room = await Room.findOne({ roomId });
                 if (room) {
-                    io.to(roomId).emit(ACTIONS.CODE_CHANGE, { code: room.code });
+                    otManager.initRoom(roomId, room.code || '');
+                    const state = otManager.getRoomState(roomId);
+                    io.to(roomId).emit(ACTIONS.CODE_CHANGE, { code: state.document, revision: state.revision });
                     io.to(roomId).emit(ACTIONS.LANGUAGE_CHANGE, { language: room.language });
                 } else {
                     // Create new room in DB if not exists
-                    await Room.create({ roomId, code: '// Write your code here', language: 'javascript' });
+                    const defaultCode = '// Write your code here';
+                    otManager.initRoom(roomId, defaultCode);
+                    await Room.create({ roomId, code: defaultCode, language: 'javascript' });
                 }
             } catch (err) {
                 console.error("Error loading room from DB:", err);
@@ -102,9 +108,18 @@ io.on('connection', (socket) => {
         });
     });
 
-    socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, cursor }) => {
+    socket.on(ACTIONS.CODE_CHANGE, ({ roomId, code, op, baseRevision, cursor }) => {
+        const currentState = otManager.getRoomState(roomId);
+        const operation = Array.isArray(op) ? op : diffToOp(currentState.document, code ?? '');
+        const result = otManager.receiveOperation(roomId, baseRevision, operation);
+        const resolvedCode = result.document;
+
+        socket.emit('code-ack', { revision: result.revision });
+
         socket.in(roomId).emit(ACTIONS.CODE_CHANGE, { 
-            code, 
+            code: resolvedCode,
+            op: result.op,
+            revision: result.revision,
             cursor, // Forward cursor position (optional)
             socketId: socket.id,
             username: userSocketMap[socket.id]
@@ -113,11 +128,11 @@ io.on('connection', (socket) => {
         // Save to DB (Debounced)
         if (dbDebounce[roomId]) clearTimeout(dbDebounce[roomId]);
 
-        roomState[roomId] = { ...roomState[roomId], code };
+        roomState[roomId] = { ...roomState[roomId], code: resolvedCode };
         
         dbDebounce[roomId] = setTimeout(async () => {
              try {
-                 await Room.findOneAndUpdate({ roomId }, { code }, { upsert: true });
+                 await Room.findOneAndUpdate({ roomId }, { code: resolvedCode }, { upsert: true });
                  delete dbDebounce[roomId];
                  delete roomState[roomId]; // Clean up memory if saved successfully? No, keep it as "latest state" just in case.
                  // Actually, if we don't delete, memory grows. But wait, we only use roomState if debounce exists.
